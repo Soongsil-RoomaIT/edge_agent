@@ -66,7 +66,7 @@ send() {
   mosquitto_pub -t roomcare/room-001/commands -m "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"deviceId\":\"$1\",\"action\":\"$2\",\"reason\":\"test\",\"issuedAt\":\"$(date -u +%FT%TZ)\",\"expiresAt\":\"$(date -u -d '+30 sec' +%FT%TZ)\"}"
 }
 send window-1 OPEN          # -> ack EXECUTED, devices window-1 OPEN
-send door-1 OPEN            # -> ack FAILED "door can only be closed"
+send door-1 OPEN            # -> ack FAILED "현관문은 닫기만 할 수 있음"
 send purifier-1 OPEN        # -> ack FAILED (가전에 OPEN 은 없음)
 ```
 

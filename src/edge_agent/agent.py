@@ -393,7 +393,7 @@ class EdgeAgent:
             old = self._pending.pop(action.actuator, None)
             if old is not None and old.command_id is not None:
                 # 원격 명령은 결과를 꼭 알려줘야 한다. 자동제어끼리는 조용히 대체.
-                self._send_ack(protocol.ack(old.command_id, False, "superseded by a newer command"))
+                self._send_ack(protocol.ack(old.command_id, False, "새 명령으로 대체됨"))
             self._pending[action.actuator] = action
 
     def _check_pending(self) -> None:
@@ -406,17 +406,16 @@ class EdgeAgent:
             for action in list(self._pending.values()):
                 act = self.actuators.get(action.actuator)
                 if act is None:
-                    self._finish(action, False, "device disconnected")
+                    self._finish(action, False, "기기 연결이 끊김")
                     continue
                 current, issue = self._inspect_actuator(act)
                 moving = bool(getattr(act, "is_moving", False))
                 if issue is not None and issue.startswith("fault"):
-                    self._finish(action, False, issue)
+                    self._finish(action, False, f"기기 이상: {issue.removeprefix('fault: ')}")
                 elif now > action.deadline:
-                    self._finish(action, False, "target state not confirmed before deadline")
+                    self._finish(action, False, "제한 시간 안에 목표 상태를 확인하지 못함")
                 elif current == action.on and not moving:
-                    state = protocol.device_state(action.actuator, action.on)
-                    self._finish(action, True, f"{action.actuator} reached {state}")
+                    self._finish(action, True, f"{protocol.state_label(action.actuator, action.on)} 확인")
 
     def _finish(self, action: PendingAction, ok: bool, reason: str) -> None:
         with self._actuator_lock:
@@ -438,6 +437,7 @@ class EdgeAgent:
             ack = protocol.ack(action.command_id, ok, reason, now)
             if ok and action.actuator == WINDOW and self._window_has_sensor():
                 ack["stateSource"] = "SENSOR"
+                ack["reason"] = f"{reason} (창문 센서)"
             self._send_ack(ack)
         elif ok:
             # 자동제어로 실제 완료한 동작 -> 복구 시 recovery 리포트로
@@ -540,7 +540,7 @@ class EdgeAgent:
 
         act = self.actuators.get(cmd.actuator)
         if act is None:
-            self._send_ack(protocol.ack(command_id, False, f"{cmd.actuator} is not connected"))
+            self._send_ack(protocol.ack(command_id, False, "기기가 연결되어 있지 않음"))
             return
 
         try:
@@ -556,7 +556,7 @@ class EdgeAgent:
             self.store.log_event(
                 "actuator_error", actuator=cmd.actuator, on=cmd.on, error=str(e), commandId=command_id
             )
-            self._send_ack(protocol.ack(command_id, False, str(e)))
+            self._send_ack(protocol.ack(command_id, False, f"기기 동작 실패: {e}"))
             return
 
         log.info("remote command %s: %s -> %s", command_id, cmd.actuator, cmd.on)
@@ -576,7 +576,7 @@ class EdgeAgent:
             log.info("duplicate command %s ignored (still running)", command_id)
             return
         # 실행 중에 에이전트가 재시작된 명령. 다시 실행하지 않는다.
-        self._send_ack(protocol.ack(command_id, False, "interrupted by edge restart; check device state"))
+        self._send_ack(protocol.ack(command_id, False, "엣지 재시작으로 중단됨, 기기 상태를 확인하세요"))
 
     def _send_ack(self, ack: dict[str, Any]) -> None:
         self.store.finish_command(ack["commandId"], ack)

@@ -168,7 +168,7 @@ def test_window_touch_reports_and_acks_observed_state(fake_hw, tmp_path):
             ("window-1", "OPEN", "SENSOR"),
         ]
         (ack,) = agent.mqtt.acks()
-        assert (ack["status"], ack["stateSource"]) == ("EXECUTED", "SENSOR")
+        assert (ack["status"], ack["stateSource"], ack["reason"]) == ("EXECUTED", "SENSOR", "열림 확인 (창문 센서)")
     finally:
         agent.store.close()
 

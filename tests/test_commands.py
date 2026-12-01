@@ -55,7 +55,7 @@ def test_ack_is_sent_only_after_target_is_reached():
 
     (ack,) = agent.mqtt.acks()
     assert ack["commandId"] == cmd["commandId"]
-    assert ack["status"] == "EXECUTED"
+    assert ack["status"] == "EXECUTED" and ack["reason"] == "열림 확인"
     assert ack["executedAt"].endswith("Z")
     assert set(ack) == {"commandId", "status", "reason", "executedAt"}
 
@@ -70,7 +70,7 @@ def test_not_reaching_target_before_expiry_fails():
 
     (ack,) = agent.mqtt.acks()
     assert ack["status"] == "FAILED"
-    assert "deadline" in ack["reason"]
+    assert "제한 시간" in ack["reason"]
 
 
 def test_late_window_confirmation_does_not_ack_success():
@@ -126,7 +126,7 @@ def test_duplicate_after_restart_is_not_executed_again(tmp_path):
     assert window.calls == []
     (ack,) = restarted.mqtt.acks()
     assert ack["status"] == "FAILED"
-    assert "restart" in ack["reason"]
+    assert "재시작" in ack["reason"]
 
 
 def test_expired_command_is_not_executed():
@@ -137,7 +137,7 @@ def test_expired_command_is_not_executed():
 
     assert window.calls == []
     assert agent.mqtt.acks()[0]["status"] == "FAILED"
-    assert "expired" in agent.mqtt.acks()[0]["reason"]
+    assert "만료" in agent.mqtt.acks()[0]["reason"]
 
 
 def test_unknown_device_fails():
@@ -145,7 +145,7 @@ def test_unknown_device_fails():
 
     agent._handle_command(command("tv-1", "ON"))
 
-    assert "unknown device" in agent.mqtt.acks()[0]["reason"]
+    assert "알 수 없는 기기" in agent.mqtt.acks()[0]["reason"]
 
 
 def test_action_must_match_device_type():
@@ -162,7 +162,7 @@ def test_door_open_is_rejected():
 
     agent._handle_command(command("door-1", "OPEN"))
 
-    assert agent.mqtt.acks()[0]["reason"] == "door can only be closed"
+    assert agent.mqtt.acks()[0]["reason"] == "현관문은 닫기만 할 수 있음"
 
 
 def test_door_close_is_confirmed_by_door_sensor():
@@ -182,7 +182,7 @@ def test_actuator_exception_fails_immediately():
     agent._handle_command(command("window-1", "OPEN"))
 
     assert agent.mqtt.acks()[0]["status"] == "FAILED"
-    assert agent.mqtt.acks()[0]["reason"] == "servo stalled"
+    assert agent.mqtt.acks()[0]["reason"] == "기기 동작 실패: servo stalled"
     assert "actuator_error" in event_types(agent)
 
 
@@ -196,7 +196,7 @@ def test_newer_command_supersedes_running_one():
 
     (ack,) = agent.mqtt.acks()
     assert ack["commandId"] == first["commandId"]
-    assert ack["status"] == "FAILED" and "superseded" in ack["reason"]
+    assert ack["status"] == "FAILED" and "대체" in ack["reason"]
 
 
 def test_command_without_id_is_ignored():
