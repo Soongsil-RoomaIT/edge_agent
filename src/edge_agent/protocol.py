@@ -81,6 +81,14 @@ def device_state(actuator: str, on: bool | None) -> str | None:
     return "ON" if on else "OFF"
 
 
+_STATE_KO = {"OPEN": "열림", "CLOSED": "닫힘", "ON": "켜짐", "OFF": "꺼짐"}
+
+
+def state_label(actuator: str, on: bool) -> str:
+    """알림에 보이는 한국어 상태 (열림/닫힘/켜짐/꺼짐)."""
+    return _STATE_KO[device_state(actuator, on)]
+
+
 class CommandError(ValueError):
     """실행하면 안 되는 명령. 사유는 FAILED ack 의 reason 으로 보낸다."""
 
@@ -105,21 +113,21 @@ def parse_command(msg: dict[str, Any], now: float | None = None) -> Command:
     device_id = msg.get("deviceId")
     actuator = ACTUATORS.get(device_id) if isinstance(device_id, str) else None
     if actuator is None:
-        raise CommandError(f"unknown device: {device_id}")
+        raise CommandError(f"알 수 없는 기기: {device_id}")
 
     action = msg.get("action")
     allowed = _ACTIONS[actuator]
     if action not in allowed:
         if actuator == DOOR and action == "OPEN":
-            raise CommandError("door can only be closed")
-        raise CommandError(f"invalid action for {device_id}: {action}")
+            raise CommandError("현관문은 닫기만 할 수 있음")
+        raise CommandError(f"지원하지 않는 동작: {action}")
 
     try:
         expires_at = parse_iso(msg.get("expiresAt"))
     except ValueError as e:
-        raise CommandError(f"expiresAt: {e}") from e
+        raise CommandError(f"만료 시각(expiresAt) 오류: {e}") from e
     if expires_at <= now:
-        raise CommandError("command expired before execution")
+        raise CommandError("실행 전에 명령이 만료됨")
 
     return Command(command_id, actuator, allowed[action], expires_at)
 

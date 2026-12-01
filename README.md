@@ -57,7 +57,7 @@ src/edge_agent/
 ```
 
 ```json
-{"commandId": "6f1c...-uuid", "status": "EXECUTED", "reason": "window reached OPEN",
+{"commandId": "6f1c...-uuid", "status": "EXECUTED", "reason": "열림 확인",
  "executedAt": "2026-11-05T03:00:07.512Z", "stateSource": "SENSOR"}
 ```
 
@@ -68,7 +68,7 @@ src/edge_agent/
 - **같은 `commandId` 는 한 번만 실행**한다. SQLite 에 기록해서 재시작 후에도 유지된다.
   다시 오면 이미 보낸 ack 를 재전송하고, 실행 중이면 무시한다. 실행 중 재시작된 명령은 다시 실행하지 않고 `FAILED`.
 - `expiresAt` 이 이미 지났으면 실행하지 않고 `FAILED`. **파이 시계가 맞아야 한다** (NTP, Raspberry Pi OS 기본 켜짐).
-- 같은 기기에 새 명령이 오면 이전 명령은 `FAILED` (`superseded by a newer command`).
+- 같은 기기에 새 명령이 오면 이전 명령은 `FAILED` (`새 명령으로 대체됨`).
 - 잘못된 명령도 `FAILED` 와 사유: 모르는 기기, 기기에 맞지 않는 action (`purifier-1` 에 `OPEN` 등), 문 `OPEN`.
 - `commandId` 가 없으면 ack 를 보낼 수 없어서 무시한다.
 

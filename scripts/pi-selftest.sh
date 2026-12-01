@@ -178,9 +178,9 @@ log "원격 명령"
 C1=$(cat /proc/sys/kernel/random/uuid); C2=$(cat /proc/sys/kernel/random/uuid); C3=$(cat /proc/sys/kernel/random/uuid)
 send window-1 OPEN "$C1"; send door-1 OPEN "$C2"; send purifier-1 OPEN "$C3"
 sleep 3
-add "창문 열기 → EXECUTED" ack "$C1" EXECUTED "reached OPEN"
-add "문 열기 거부" ack "$C2" FAILED "door can only be closed"
-add "공기청정기에 OPEN 거부" ack "$C3" FAILED "invalid action"
+add "창문 열기 → EXECUTED" ack "$C1" EXECUTED "열림 확인"
+add "문 열기 거부" ack "$C2" FAILED "닫기만 할 수 있음"
+add "공기청정기에 OPEN 거부" ack "$C3" FAILED "지원하지 않는 동작"
 
 # --- 4. 끊김 / 복구 (브로커 정지) ---------------------------------------------------
 log "통신 끊김 / 복구 (브로커 정지)"
