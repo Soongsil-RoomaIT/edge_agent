@@ -1,5 +1,7 @@
 """클라우드로 나가는 MQTT 메시지 형식 (cloud-server roomait-v1 계약)."""
 
+import time
+
 from conftest import make_agent
 
 from edge_agent import protocol
@@ -20,7 +22,7 @@ def test_sensors_payload_matches_contract():
     assert payload["pm10"] >= payload["pm25"]
 
 
-def test_event_detail_is_json_object_and_time_is_iso():
+def test_event_detail_is_json_object_and_time_is_unix_seconds():
     agent = make_agent()
     agent.store.log_event("mode_changed", mode="offline")
 
@@ -28,7 +30,8 @@ def test_event_detail_is_json_object_and_time_is_iso():
 
     (payload,) = agent.mqtt.on(agent.mqtt.topic_events)
     assert payload["detail"] == {"mode": "offline"}
-    assert payload["occurredAt"].endswith("Z")
+    assert isinstance(payload["occurredAt"], float)
+    assert abs(payload["occurredAt"] - time.time()) < 5
 
 
 def test_iso_roundtrip():

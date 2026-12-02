@@ -11,7 +11,9 @@
 - 복구되면 오프라인 동안 실제 완료한 자동제어 동작을 recovery 로 먼저 보내고, 밀린 측정값을 보낸다.
 - 클라우드가 보낸 기준값(config)은 안전 범위를 검사한 뒤 적용하고 로컬에 저장한다.
 - 문 열림/닫힘이 바뀌면 바로 이벤트와 기기 상태를 보낸다.
-  문 10분 자동 닫기 정책은 클라우드가 담당한다 (hardware DoorAutoCloser 와 동시에 켜지 않는다).
+  문이 열리면 엣지가 door_auto_close_seconds(기본 600초)를 세고 예정 시각(autoCloseAt)을
+  door_auto_close_scheduled 이벤트와 devices 로 보낸다. 닫히면 null 로 취소한다. 예정 시각이 지나면
+  door_auto_close_due 이벤트를 남긴다. 실제로 닫는 서보는 향후 (hardware DoorAutoCloser 와 동시에 켜지 않는다).
 """
 
 from __future__ import annotations
@@ -80,6 +82,8 @@ class EdgeAgent:
         self.door_sensor = door_sensor
         self.gas_sensor = gas_sensor
         self._door_open: bool | None = None  # None = 아직 한 번도 안 읽음
+        self._door_close_at: float | None = None  # 자동 닫기 예정 시각 (Unix 초). 문이 열려 있을 때만
+        self._door_due_reported = False
         self.monitor = ConnectivityMonitor(cfg.offline_grace, clock=time.monotonic)
         self._actuator_lock = threading.RLock()
         self._stop = threading.Event()
@@ -124,6 +128,7 @@ class EdgeAgent:
                 self._check_cloud_lease()
                 self._check_mode()
                 self._check_door()
+                self._check_door_timer()
                 self._check_pending()
                 self._publish_devices()
                 self._publish_status()
@@ -278,9 +283,26 @@ class EdgeAgent:
         self._door_open = is_open
         log.info("door %s%s", "opened" if is_open else "closed", " (initial)" if initial else "")
         self.store.log_event("door_opened" if is_open else "door_closed", initial=initial)
+        if is_open:
+            self._door_close_at = time.time() + self.cfg.door_auto_close_seconds
+            self._door_due_reported = False
+            self.store.log_event("door_auto_close_scheduled", autoCloseAt=protocol.iso(self._door_close_at))
+        elif self._door_close_at is not None:
+            self._door_close_at = None
+            self.store.log_event("door_auto_close_scheduled", autoCloseAt=None)
         if self.monitor.mode is Mode.ONLINE:
             self._publish_devices()
             self._flush_backlog()  # 측정 주기를 기다리지 않고 바로 전송
+
+    def _check_door_timer(self) -> None:
+        """문이 열린 채 예정 시각이 지나면 한 번만 경과 이벤트를 남긴다 (실제 닫기는 향후)."""
+        if self._door_close_at is None or self._door_due_reported:
+            return
+        if time.time() < self._door_close_at:
+            return
+        self._door_due_reported = True
+        log.info("door still open after %.0fs", self.cfg.door_auto_close_seconds)
+        self.store.log_event("door_auto_close_due", autoCloseAt=protocol.iso(self._door_close_at))
 
     def _sample(self) -> None:
         reading = None
@@ -471,6 +493,9 @@ class EdgeAgent:
             if self._last_states.get(device_id) == state:
                 continue
             payload = {"id": device_id, "state": state, "updatedAt": protocol.iso()}
+            if device_id == protocol.DEVICE_IDS[DOOR] and self.door_sensor is not None:
+                close_at = self._door_close_at if state == "OPEN" else None
+                payload["autoCloseAt"] = None if close_at is None else protocol.iso(close_at)
             if device_id == protocol.DEVICE_IDS[WINDOW] and self._window_has_sensor():
                 payload["stateSource"] = "SENSOR"
             if self.mqtt.publish_json(self.mqtt.topic_devices, payload):
@@ -501,7 +526,8 @@ class EdgeAgent:
         sent = []
         for row in self.store.unsynced_events():
             payload = {
-                "occurredAt": protocol.iso(row["occurred_at"]),
+                # 계약(cloud-server docs/MQTT.md, SAD 10.3): 이벤트 시각만 Unix 초
+                "occurredAt": round(row["occurred_at"], 3),
                 "type": row["type"],
                 "detail": json.loads(row["detail"]),  # 문자열이 아니라 JSON 객체로 전송
             }

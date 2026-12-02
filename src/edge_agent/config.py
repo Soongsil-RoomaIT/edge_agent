@@ -193,6 +193,9 @@ class AgentConfig:
     # 브로커는 살아 있고 클라우드 서버만 죽은 경우를 잡는다. 0 = 사용 안 함 (클라우드가 아직 안 보냄)
     # 켤 때는 timeout + offline_grace + 0.5 <= 10 이 되게 (예: 5)
     cloud_heartbeat_timeout: float = 0.0
+    # 현관문이 이 시간(초) 동안 계속 열려 있으면 자동 닫기 예정 시각에 도달한 것으로 본다 (SAD ADR-010).
+    # 엣지만 시간을 센다. 실제로 닫는 서보는 미장착이라 예정 시각 보고와 경과 이벤트까지만 한다. 시연용 30.0
+    door_auto_close_seconds: float = 600.0
     use_mock_devices: bool = True
     mqtt: MqttConfig = field(default_factory=MqttConfig)
     thresholds: Thresholds = field(default_factory=Thresholds)
