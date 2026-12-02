@@ -6,6 +6,7 @@ db_path = "data/edge.db"
 retention_days = 7
 status_interval = 3.0
 cloud_heartbeat_timeout = 0.0   # 클라우드가 cloud-status 를 보내기 시작하면 5.0
+door_auto_close_seconds = 600.0   # 현관문 열림 후 자동 닫기 예정까지(초). 시연용 30.0
 use_mock_devices = true   # false = 아래 [hardware] 로 실제 센서/액추에이터 사용
 
 [mqtt]
